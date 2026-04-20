@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>PhonePad Controller</title>
+<meta name="application-name" content="PhonePad">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PhonePad">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d0d14">
+<meta name="description" content="Turn your phone into a wireless gamepad for your PC">
+<link rel="manifest" id="pwaManifest">
+<link rel="apple-touch-icon" id="appleIcon">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg: #0d0d14;
+    --panel: #13131e;
+    --border: #2a2a3a;
+    --accent: #00e5ff;
+    --accent2: #ff2d78;
+    --btn-a: #00e676;
+    --btn-b: #ff1744;
+    --btn-x: #2979ff;
+    --btn-y: #ffea00;
+    --glow: rgba(0,229,255,0.3);
+    --text: #e0e0f0;
+    --dim: #444466;
+  }
+
+  body {
+    background: var(--bg);
+    font-family: 'Orbitron', monospace;
+    color: var(--text);
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+    touch-action: none;
+  }
+
+  #header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  #header h1 { font-size: 0.85rem; letter-spacing: 3px; color: var(--accent); }
+  #status {
+    font-size: 0.6rem; letter-spacing: 2px;
+    padding: 3px 10px; border-radius: 20px;
+    border: 1px solid var(--dim); color: var(--dim);
+    transition: all 0.3s;
+  }
+  #status.connected { border-color: var(--btn-a); color: var(--btn-a); box-shadow: 0 0 8px rgba(0,230,118,0.3); }
+  #status.error     { border-color: var(--btn-b); color: var(--btn-b); }
+
+  #fsBtn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--accent);
+    font-size: 1rem;
+    width: 28px; height: 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    margin-right: 6px;
+  }
+  #fsBtn:active { background: var(--accent); color: #000; }
+
+  #connectBar {
+    display: flex; gap: 8px;
+    padding: 8px 12px;
+    background: #0a0a12;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0; align-items: center;
+  }
+  #ipInput {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem; padding: 6px 10px;
+    border-radius: 4px; outline: none;
+  }
+  #ipInput:focus { border-color: var(--accent); }
+  #ipInput.invalid { border-color: var(--btn-b); background: rgba(255,23,68,0.1); }
+  #connectBtn {
+    background: var(--accent); color: #000;
+    border: none;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem; font-weight: 700;
+    padding: 7px 14px; border-radius: 4px;
+    cursor: pointer; letter-spacing: 1px;
+  }
+  #connectBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #portInput {
+    width: 70px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem; padding: 6px 8px;
+    border-radius: 4px; outline: none;
+  }
+  #portInput:focus { border-color: var(--accent); }
+
+  #pad {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: 1fr auto;
+    padding: 10px;
+    position: relative;
+  }
+  #pad::before {
+    content: '';
+    position: absolute;
+    left: 50%; top: 10%; bottom: 10%;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent, var(--border), transparent);
+  }
+
+  #leftSide, #rightSide {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: space-around;
+    gap: 12px;
+  }
+  #centerSide {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; padding: 0 8px;
+  }
+
+  #bumpers {
+    grid-column: 1 / -1;
+    display: flex; justify-content: space-between;
+    gap: 10px; padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .joystick-wrap {
+    position: relative;
+    width: 110px; height: 110px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #1a1a28 0%, #0d0d18 100%);
+    border: 2px solid var(--border);
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.5), 0 0 12px rgba(0,229,255,0.05);
+  }
+  .joystick-base {
+    position: absolute; inset: 8px;
+    border-radius: 50%;
+    background: #151520; border: 1px solid #222233;
+  }
+  .joystick-knob {
+    position: absolute;
+    width: 46px; height: 46px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #3a3a55, #1a1a2a);
+    border: 2px solid #3a3a5a;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.6);
+    pointer-events: none;
+  }
+  .joystick-wrap.active .joystick-knob { box-shadow: 0 0 14px var(--accent), 0 3px 8px rgba(0,0,0,0.6); }
+  .stick-label {
+    position: absolute; bottom: -18px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.5rem; letter-spacing: 2px; color: var(--dim);
+  }
+
+  .dpad { position: relative; width: 110px; height: 110px; }
+  .dpad-btn {
+    position: absolute; width: 34px; height: 34px;
+    background: var(--panel); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; color: var(--dim); cursor: pointer;
+    transition: background 0.08s, color 0.08s;
+  }
+  .dpad-btn:active, .dpad-btn.pressed { background: var(--accent); color: #000; }
+  .dpad-up    { top: 0;    left: 38px; border-radius: 4px 4px 0 0; }
+  .dpad-down  { bottom: 0; left: 38px; border-radius: 0 0 4px 4px; }
+  .dpad-left  { top: 38px; left: 0;   border-radius: 4px 0 0 4px; }
+  .dpad-right { top: 38px; right: 0;  border-radius: 0 4px 4px 0; }
+  .dpad-center {
+    position: absolute; top: 38px; left: 38px;
+    width: 34px; height: 34px;
+    background: #111118; border: 1px solid var(--border);
+  }
+
+  .face-buttons { position: relative; width: 110px; height: 110px; }
+  .face-btn {
+    position: absolute; width: 38px; height: 38px;
+    border-radius: 50%; border: none;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem; font-weight: 700;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.08s; color: #000;
+  }
+  .face-btn:active, .face-btn.pressed { transform: scale(0.88); }
+  .btn-y { top: 0;    left: 36px; background: var(--btn-y); box-shadow: 0 0 10px rgba(255,234,0,0.3); }
+  .btn-a { bottom: 0; left: 36px; background: var(--btn-a); box-shadow: 0 0 10px rgba(0,230,118,0.3); }
+  .btn-x { top: 36px; left: 0;   background: var(--btn-x); box-shadow: 0 0 10px rgba(41,121,255,0.3); color:#fff; }
+  .btn-b { top: 36px; right: 0;  background: var(--btn-b); box-shadow: 0 0 10px rgba(255,23,68,0.3); }
+
+  .center-btn {
+    background: var(--panel); border: 1px solid var(--border);
+    color: var(--dim); font-family: 'Orbitron', monospace;
+    font-size: 0.5rem; letter-spacing: 1px;
+    padding: 5px 10px; border-radius: 20px; cursor: pointer;
+    transition: all 0.1s;
+  }
+  .center-btn:active, .center-btn.pressed { background: var(--accent); color: #000; border-color: var(--accent); }
+  .home-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: radial-gradient(circle, #2a2a3a, #151520);
+    border: 2px solid var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem; cursor: pointer;
+    box-shadow: 0 0 12px var(--glow);
+  }
+  .home-btn:active { background: var(--accent); }
+
+  .bumper-group { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .bumper-group.right { align-items: flex-end; }
+  .shoulder-btn {
+    background: var(--panel); border: 1px solid var(--border);
+    color: var(--text); font-family: 'Orbitron', monospace;
+    font-size: 0.6rem; letter-spacing: 1px;
+    padding: 8px 0; border-radius: 6px;
+    cursor: pointer; width: 100%; text-align: center;
+    transition: all 0.08s;
+  }
+  .shoulder-btn:active, .shoulder-btn.pressed { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  .trigger-btn {
+    background: linear-gradient(to bottom, #1e1e2e, #0d0d18);
+    border: 1px solid var(--border); color: var(--accent);
+    font-family: 'Orbitron', monospace;
+    font-size: 0.6rem; letter-spacing: 1px;
+    padding: 10px 0; border-radius: 6px;
+    cursor: pointer; width: 100%; text-align: center;
+    transition: all 0.08s;
+  }
+  .trigger-btn:active, .trigger-btn.pressed { background: var(--accent); color: #000; }
+
+  #installBanner {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: linear-gradient(to right, #0d1a1a, #0d0d1e);
+    border-top: 1px solid var(--accent);
+    padding: 10px 16px;
+    display: none;
+    align-items: center; justify-content: space-between;
+    z-index: 100;
+    box-shadow: 0 -4px 20px rgba(0,229,255,0.15);
+  }
+  #installText { font-size: 0.7rem; letter-spacing: 1px; color: var(--text); }
+  #installBtn {
+    background: var(--accent); color: #000; border: none;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem; font-weight: 700;
+    padding: 6px 14px; border-radius: 4px;
+    cursor: pointer; letter-spacing: 1px;
+  }
+  #dismissBtn {
+    background: none; border: 1px solid var(--border);
+    color: var(--dim); font-size: 0.8rem;
+    width: 28px; height: 28px; border-radius: 4px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>⚡ PHONEPAD</h1>
+  <div style="display:flex;gap:6px;align-items:center;">
+    <button id="fsBtn" title="Fullscreen">⛶</button>
+    <div id="status">OFFLINE</div>
+  </div>
+</div>
+
+<div id="connectBar">
+  <input id="ipInput" type="text" placeholder="PC IP e.g. 192.168.1.5" inputmode="decimal">
+  <input id="portInput" type="number" placeholder="Port" min="1" max="65535" value="8765" inputmode="numeric">
+  <button id="connectBtn">LINK</button>
+</div>
+
+<div id="pad">
+  <div id="leftSide">
+    <div style="position:relative">
+      <div class="joystick-wrap" id="leftStick">
+        <div class="joystick-base"></div>
+        <div class="joystick-knob" id="leftKnob"></div>
+      </div>
+      <div class="stick-label">L-STICK</div>
+    </div>
+    <div class="dpad">
+      <div class="dpad-btn dpad-up"    data-btn="DU">▲</div>
+      <div class="dpad-btn dpad-down"  data-btn="DD">▼</div>
+      <div class="dpad-btn dpad-left"  data-btn="DL">◀</div>
+      <div class="dpad-btn dpad-right" data-btn="DR">▶</div>
+      <div class="dpad-center"></div>
+    </div>
+  </div>
+
+  <div id="centerSide">
+    <button class="center-btn" data-btn="SELECT">SELECT</button>
+    <div class="home-btn" data-btn="HOME">⌂</div>
+    <button class="center-btn" data-btn="START">START</button>
+  </div>
+
+  <div id="rightSide">
+    <div class="face-buttons">
+      <button class="face-btn btn-y" data-btn="Y">Y</button>
+      <button class="face-btn btn-a" data-btn="A">A</button>
+      <button class="face-btn btn-x" data-btn="X">X</button>
+      <button class="face-btn btn-b" data-btn="B">B</button>
+    </div>
+    <div style="position:relative">
+      <div class="joystick-wrap" id="rightStick">
+        <div class="joystick-base"></div>
+        <div class="joystick-knob" id="rightKnob"></div>
+      </div>
+      <div class="stick-label">R-STICK</div>
+    </div>
+  </div>
+
+  <div id="bumpers">
+    <div class="bumper-group left">
+      <button class="trigger-btn"  data-btn="LT">LT</button>
+      <button class="shoulder-btn" data-btn="LB">LB</button>
+    </div>
+    <div class="bumper-group right">
+      <button class="trigger-btn"  data-btn="RT">RT</button>
+      <button class="shoulder-btn" data-btn="RB">RB</button>
+    </div>
+  </div>
+</div>
+
+<div id="installBanner">
+  <div id="installText">📲 Install PhonePad as an app?</div>
+  <div style="display:flex;gap:8px;">
+    <button id="installBtn">INSTALL</button>
+    <button id="dismissBtn">✕</button>
+  </div>
+</div>
+
+<script>
+let ws = null;
+let reconnectAttempts = 0;
+let maxReconnectAttempts = 5;
+let reconnectDelay = 1000;
+const statusEl   = document.getElementById('status');
+const ipInput    = document.getElementById('ipInput');
+const portInput  = document.getElementById('portInput');
+const connectBtn = document.getElementById('connectBtn');
+
+function isValidIP(ip) {
+  const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+  const hostnameRegex = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+  
+  if (!ipv4Regex.test(ip) && !hostnameRegex.test(ip)) {
+    return false;
+  }
+  
+  if (ipv4Regex.test(ip)) {
+    const octets = ip.split('.').map(Number);
+    return octets.every(octet => octet >= 0 && octet <= 255);
+  }
+  
+  return true;
+}
+
+function showInputError(message) {
+  ipInput.classList.add('invalid');
+  statusEl.textContent = message;
+  statusEl.className = 'error';
+}
+
+function clearInputError() {
+  ipInput.classList.remove('invalid');
+}
+
+connectBtn.addEventListener('click', () => {
+  const ip = ipInput.value.trim();
+  const port = parseInt(portInput.value) || 8765;
+  
+  if (!ip) {
+    showInputError('ENTER IP');
+    return;
+  }
+  
+  if (!isValidIP(ip)) {
+    showInputError('INVALID IP');
+    return;
+  }
+  
+  if (port < 1 || port > 65535) {
+    showInputError('INVALID PORT');
+    return;
+  }
+  
+  clearInputError();
+  reconnectAttempts = 0;
+  reconnectDelay = 1000;
+  connectToServer(ip, port);
+});
+
+function connectToServer(ip, port) {
+  statusEl.textContent = 'LINKING...';
+  statusEl.className = '';
+  if (ws) { 
+    ws.onclose = null;
+    ws.close(); 
+  }
+  
+  try {
+    ws = new WebSocket(`ws://${ip}:${port}`);
+    ws.onopen  = () => { 
+      statusEl.textContent = 'ONLINE';  
+      statusEl.className = 'connected';
+      reconnectAttempts = 0;
+      reconnectDelay = 1000;
+      clearInputError();
+    };
+    ws.onclose = () => { 
+      statusEl.textContent = 'OFFLINE'; 
+      statusEl.className = '';
+      attemptReconnect(ip, port);
+    };
+    ws.onerror = () => { 
+      statusEl.textContent = 'ERROR';   
+      statusEl.className = 'error';
+    };
+  } catch (e) {
+    console.error('WebSocket connection error:', e);
+    statusEl.textContent = 'ERROR';
+    statusEl.className = 'error';
+  }
+}
+
+function attemptReconnect(ip, port) {
+  if (reconnectAttempts >= maxReconnectAttempts) {
+    statusEl.textContent = 'RECONNECT FAILED';
+    statusEl.className = 'error';
+    return;
+  }
+  
+  reconnectAttempts++;
+  statusEl.textContent = `RECONNECT ${reconnectAttempts}/${maxReconnectAttempts}`;
+  statusEl.className = '';
+  
+  setTimeout(() => {
+    connectToServer(ip, port);
+  }, reconnectDelay);
+  
+  reconnectDelay = Math.min(reconnectDelay * 2, 16000);
+}
+
+function send(data) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    try {
+      ws.send(JSON.stringify(data));
+    } catch (e) {
+      console.error('WebSocket send error:', e);
+    }
+  }
+}
+
+document.querySelectorAll('[data-btn]').forEach(el => {
+  el.addEventListener('touchstart', e => {
+    e.preventDefault();
+    el.classList.add('pressed');
+    send({ type: 'button', btn: el.dataset.btn, state: 1 });
+    if (navigator.vibrate) navigator.vibrate(20);
+  }, { passive: false });
+
+  el.addEventListener('touchend', e => {
+    e.preventDefault();
+    el.classList.remove('pressed');
+    send({ type: 'button', btn: el.dataset.btn, state: 0 });
+  }, { passive: false });
+
+  el.addEventListener('mousedown', () => { el.classList.add('pressed');    send({ type: 'button', btn: el.dataset.btn, state: 1 }); });
+  el.addEventListener('mouseup',   () => { el.classList.remove('pressed'); send({ type: 'button', btn: el.dataset.btn, state: 0 }); });
+});
+
+function setupJoystick(wrapEl, knobEl, stickName) {
+  let active = false;
+  let lastX = 0, lastY = 0;
+  const DEADZONE = 0.1;
+  const SEND_THRESHOLD = 0.01;
+
+  function maxDist() { return Math.max(1, wrapEl.offsetWidth / 2 - 8); }
+
+  function getPos(touch) {
+    const rect = wrapEl.getBoundingClientRect();
+    return { x: touch.clientX - rect.left - rect.width / 2,
+             y: touch.clientY - rect.top  - rect.height / 2 };
+  }
+
+  function updateKnob(dx, dy) {
+    const md = maxDist();
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const clamp = Math.min(dist, md);
+    const angle = Math.atan2(dy, dx);
+    const cx = Math.cos(angle) * clamp;
+    const cy = Math.sin(angle) * clamp;
+    knobEl.style.transform = `translate(calc(-50% + ${cx}px), calc(-50% + ${cy}px))`;
+    
+    const x = parseFloat((cx / md).toFixed(3));
+    const y = parseFloat((cy / md).toFixed(3));
+    
+    const normalizedX = Math.abs(x) < DEADZONE ? 0 : x;
+    const normalizedY = Math.abs(y) < DEADZONE ? 0 : y;
+    
+    if (Math.abs(normalizedX - lastX) > SEND_THRESHOLD || Math.abs(normalizedY - lastY) > SEND_THRESHOLD) {
+      lastX = normalizedX;
+      lastY = normalizedY;
+      send({ type: 'axis', stick: stickName, x: normalizedX, y: normalizedY });
+    }
+  }
+
+  wrapEl.addEventListener('touchstart', e => {
+    e.preventDefault();
+    active = true;
+    wrapEl.classList.add('active');
+    const p = getPos(e.touches[0]);
+    updateKnob(p.x, p.y);
+  }, { passive: false });
+
+  wrapEl.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!active) return;
+    const p = getPos(e.touches[0]);
+    updateKnob(p.x, p.y);
+  }, { passive: false });
+
+  wrapEl.addEventListener('touchend', e => {
+    e.preventDefault();
+    active = false;
+    wrapEl.classList.remove('active');
+    knobEl.style.transform = 'translate(-50%, -50%)';
+    lastX = 0;
+    lastY = 0;
+    send({ type: 'axis', stick: stickName, x: 0, y: 0 });
+  }, { passive: false });
+
+  wrapEl.addEventListener('mousedown', e => {
+    e.preventDefault();
+    active = true;
+    wrapEl.classList.add('active');
+    const rect = wrapEl.getBoundingClientRect();
+    const p = { x: e.clientX - rect.left - rect.width / 2,
+                y: e.clientY - rect.top - rect.height / 2 };
+    updateKnob(p.x, p.y);
+  });
+
+  // FIXED: Use wrapEl.contains() instead of elementFromPoint check
+  document.addEventListener('mousemove', e => {
+    if (!active || !wrapEl.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+      return;
+    }
+    const rect = wrapEl.getBoundingClientRect();
+    const p = { x: e.clientX - rect.left - rect.width / 2,
+                y: e.clientY - rect.top - rect.height / 2 };
+    updateKnob(p.x, p.y);
+  });
+
+  document.addEventListener('mouseup', e => {
+    if (!active) return;
+    active = false;
+    wrapEl.classList.remove('active');
+    knobEl.style.transform = 'translate(-50%, -50%)';
+    lastX = 0;
+    lastY = 0;
+    send({ type: 'axis', stick: stickName, x: 0, y: 0 });
+  });
+}
+
+setupJoystick(document.getElementById('leftStick'),  document.getElementById('leftKnob'),  'L');
+setupJoystick(document.getElementById('rightStick'), document.getElementById('rightKnob'), 'R');
+
+try {
+  const savedIP = localStorage.getItem('phonepad_ip');
+  if (savedIP) ipInput.value = savedIP;
+  
+  const savedPort = localStorage.getItem('phonepad_port');
+  if (savedPort) portInput.value = savedPort;
+} catch (e) {
+  console.warn('localStorage unavailable:', e);
+}
+
+ipInput.addEventListener('input', () => {
+  try {
+    localStorage.setItem('phonepad_ip', ipInput.value);
+  } catch (e) {
+    console.warn('Failed to save IP to localStorage:', e);
+  }
+});
+
+portInput.addEventListener('input', () => {
+  try {
+    localStorage.setItem('phonepad_port', portInput.value);
+  } catch (e) {
+    console.warn('Failed to save port to localStorage:', e);
+  }
+});
+
+const fsBtn = document.getElementById('fsBtn');
+
+async function enterFullscreen() {
+  try {
+    const el = document.documentElement;
+    if (el.requestFullscreen) await el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+    fsBtn.textContent = '✕';
+  } catch(e) {
+    console.error('Fullscreen request failed:', e);
+  }
+  
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch(e) {
+    console.warn('Orientation lock failed, please rotate manually:', e);
+    statusEl.textContent = 'ROTATE DEVICE';
+    setTimeout(() => {
+      if (statusEl.textContent === 'ROTATE DEVICE') {
+        statusEl.textContent = 'OFFLINE';
+      }
+    }, 3000);
+  }
+}
+
+async function exitFullscreen() {
+  try {
+    if (document.exitFullscreen) await document.exitFullscreen();
+    else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+    fsBtn.textContent = '⛶';
+  } catch(e) {
+    console.error('Exit fullscreen failed:', e);
+  }
+  try { 
+    if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); 
+  } catch(e) {
+    console.warn('Orientation unlock failed:', e);
+  }
+}
+
+fsBtn.addEventListener('click', () => {
+  (document.fullscreenElement || document.webkitFullscreenElement) ? exitFullscreen() : enterFullscreen();
+});
+document.addEventListener('fullscreenchange',       () => { if (!document.fullscreenElement)       fsBtn.textContent = '⛶'; });
+document.addEventListener('webkitfullscreenchange', () => { if (!document.webkitFullscreenElement) fsBtn.textContent = '⛶'; });
+
+let swBlobUrl = null;
+let manifestBlobUrl = null;
+
+function generateIcon(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0d0d14'; x.fillRect(0, 0, size, size);
+  const r = size * 0.18;
+  x.beginPath();
+  x.moveTo(r,0); x.lineTo(size-r,0); x.quadraticCurveTo(size,0,size,r);
+  x.lineTo(size,size-r); x.quadraticCurveTo(size,size,size-r,size);
+  x.lineTo(r,size); x.quadraticCurveTo(0,size,0,size-r);
+  x.lineTo(0,r); x.quadraticCurveTo(0,0,r,0); x.closePath();
+  x.fillStyle = '#13131e'; x.fill();
+  x.strokeStyle = '#00e5ff'; x.lineWidth = size*0.03; x.stroke();
+  const s=size*0.55, ox=size*0.5, oy=size*0.5;
+  x.beginPath();
+  x.moveTo(ox+s*0.1, oy-s*0.5); x.lineTo(ox-s*0.15,oy+s*0.05);
+  x.lineTo(ox+s*0.05,oy+s*0.05); x.lineTo(ox-s*0.1,oy+s*0.5);
+  x.lineTo(ox+s*0.15,oy-s*0.05); x.lineTo(ox-s*0.05,oy-s*0.05);
+  x.closePath();
+  x.fillStyle='#00e5ff'; x.shadowColor='#00e5ff'; x.shadowBlur=size*0.1; x.fill();
+  return c.toDataURL('image/png');
+}
+const icon192 = generateIcon(192);
+const icon512 = generateIcon(512);
+document.getElementById('appleIcon').href = icon512;
+
+const manifestBlob = new Blob([JSON.stringify({
+  name: "PhonePad Controller",
+  short_name: "PhonePad",
+  description: "Wireless gamepad for your PC",
+  start_url: "./",
+  display: "fullscreen",
+  orientation: "landscape",
+  background_color: "#0d0d14",
+  theme_color: "#0d0d14",
+  icons: [
+    { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+    { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+  ]
+})], { type: 'application/json' });
+manifestBlobUrl = URL.createObjectURL(manifestBlob);
+document.getElementById('pwaManifest').href = manifestBlobUrl;
+
+if ('serviceWorker' in navigator) {
+  const swBlob = new Blob([`
+    self.addEventListener('install',  () => self.skipWaiting());
+    self.addEventListener('activate', e  => e.waitUntil(clients.claim()));
+    self.addEventListener('fetch',    
